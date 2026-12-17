@@ -25,12 +25,14 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final TenantRateLimitFilter tenantRateLimitFilter;
+    private final TraceContextFilter traceContextFilter;
     private final ObjectMapper objectMapper;
 
     public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter, TenantRateLimitFilter tenantRateLimitFilter,
-        ObjectMapper objectMapper) {
+        TraceContextFilter traceContextFilter, ObjectMapper objectMapper) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
         this.tenantRateLimitFilter = tenantRateLimitFilter;
+        this.traceContextFilter = traceContextFilter;
         this.objectMapper = objectMapper;
     }
 
@@ -60,7 +62,8 @@ public class SecurityConfig {
                 .accessDeniedHandler((request, response, accessDeniedException) ->
                     writeError(response, HttpStatus.FORBIDDEN, "Insufficient permissions", request.getRequestURI()))
             )
-            .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+            .addFilterBefore(traceContextFilter, UsernamePasswordAuthenticationFilter.class)
+            .addFilterAfter(jwtAuthenticationFilter, TraceContextFilter.class);
         http.addFilterAfter(tenantRateLimitFilter, JwtAuthenticationFilter.class);
 
         return http.build();
@@ -75,6 +78,13 @@ public class SecurityConfig {
     public FilterRegistrationBean<TenantRateLimitFilter> disableRateLimitContainerRegistration(
         TenantRateLimitFilter filter) {
         FilterRegistrationBean<TenantRateLimitFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
+    @Bean
+    public FilterRegistrationBean<TraceContextFilter> disableTraceContainerRegistration(TraceContextFilter filter) {
+        FilterRegistrationBean<TraceContextFilter> registration = new FilterRegistrationBean<>(filter);
         registration.setEnabled(false);
         return registration;
     }

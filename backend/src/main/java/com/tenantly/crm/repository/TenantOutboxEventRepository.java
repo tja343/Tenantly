@@ -8,4 +8,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface TenantOutboxEventRepository extends JpaRepository<TenantOutboxEvent, UUID> {
     List<TenantOutboxEvent> findByTenantIdAndPublishedAtIsNullOrderByCreatedAtAsc(UUID tenantId, Pageable pageable);
+    long countByTenantIdAndPublishedAtIsNull(UUID tenantId);
 }

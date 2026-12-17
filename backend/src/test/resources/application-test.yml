@@ -17,6 +17,7 @@ tenantly:
   messaging:
     outbox-enabled: false
     topic-management-enabled: false
+    outbox-metrics-enabled: false
   security:
     jwt:
       secret: dGVzdC1zZWNyZXQta2V5LWZvci1qd3QtdG9rZW4tc2lnbmluZy1hdC1sZWFzdC0yNTYtYml0cw==

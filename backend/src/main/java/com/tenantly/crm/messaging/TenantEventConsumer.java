@@ -6,9 +6,9 @@ import com.tenantly.crm.repository.TenantRepository;
 import com.tenantly.crm.service.TenantEventProcessor;
 import com.tenantly.crm.tenancy.TenantContext;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
@@ -31,6 +31,7 @@ public class TenantEventConsumer {
         Tenant tenant = tenants.findById(event.tenantId())
             .orElseThrow(() -> new IllegalStateException("Event references an unknown tenant"));
         TenantContext.set(new TenantContext.TenantIdentity(tenant.getId(), tenant.getSlug(), tenant.getPlanTier()));
+        bindEventLogContext(event);
         try {
             processor.process(event);
             meters.counter("tenantly.messaging.events", "type", event.type(), "result", "processed").increment();
@@ -39,6 +40,7 @@ public class TenantEventConsumer {
             throw ex;
         } finally {
             TenantContext.clear();
+            clearEventLogContext();
         }
     }
 
@@ -48,6 +50,7 @@ public class TenantEventConsumer {
         Tenant tenant = tenants.findById(event.tenantId())
             .orElseThrow(() -> new IllegalStateException("Dead-letter event references an unknown tenant"));
         TenantContext.set(new TenantContext.TenantIdentity(tenant.getId(), tenant.getSlug(), tenant.getPlanTier()));
+        bindEventLogContext(event);
         try {
             processor.markDeadLetteredImport(event);
             log.error("Tenant event is in dead-letter queue tenantId={} eventId={} type={}",
@@ -55,6 +58,19 @@ public class TenantEventConsumer {
             meters.counter("tenantly.messaging.events", "type", event.type(), "result", "dead_lettered").increment();
         } finally {
             TenantContext.clear();
+            clearEventLogContext();
         }
+    }
+
+    private void bindEventLogContext(TenantEventMessage event) {
+        MDC.put("trace_id", event.eventId().toString());
+        MDC.put("tenant_id", event.tenantId().toString());
+        MDC.put("user_id", event.actorId().toString());
+    }
+
+    private void clearEventLogContext() {
+        MDC.remove("trace_id");
+        MDC.remove("tenant_id");
+        MDC.remove("user_id");
     }
 }

@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import org.apache.kafka.clients.producer.RecordMetadata;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -37,15 +38,24 @@ public class TenantOutboxPublisher {
     @Scheduled(fixedDelayString = "${tenantly.messaging.outbox-poll-interval:1s}")
     public void publish() {
         if (!enabled) return;
-        for (Tenant tenant : tenants.findAll()) {
-            TenantContext.set(new TenantContext.TenantIdentity(tenant.getId(), tenant.getSlug(), tenant.getPlanTier()));
-            try {
-                batchPublisher.publishTenantBatch();
-            } catch (Exception ex) {
-                log.warn("Outbox polling failed for tenantId={}", tenant.getId(), ex);
-            } finally {
-                TenantContext.clear();
+        MDC.put("trace_id", java.util.UUID.randomUUID().toString());
+        try {
+            for (Tenant tenant : tenants.findAll()) {
+                TenantContext.set(new TenantContext.TenantIdentity(tenant.getId(), tenant.getSlug(), tenant.getPlanTier()));
+                MDC.put("tenant_id", tenant.getId().toString());
+                try {
+                    batchPublisher.publishTenantBatch();
+                } catch (Exception ex) {
+                    log.warn("Outbox polling failed for tenantId={}", tenant.getId(), ex);
+                } finally {
+                    TenantContext.clear();
+                    MDC.remove("tenant_id");
+                }
             }
+        } finally {
+            TenantContext.clear();
+            MDC.remove("tenant_id");
+            MDC.remove("trace_id");
         }
     }
 }

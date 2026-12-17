@@ -5,6 +5,11 @@ spring:
   application:
     name: tenantly
 
+  task:
+    scheduling:
+      pool:
+        size: 2
+
   servlet:
     multipart:
       max-file-size: 5MB
@@ -64,6 +69,8 @@ tenantly:
     max-csv-size-bytes: 5242880
     outbox-enabled: true
     topic-management-enabled: true
+    outbox-metrics-refresh-interval: 15s
+    outbox-metrics-enabled: true
   rate-limit:
     plans:
       FREE:
@@ -86,6 +93,12 @@ tenantly:
       issuer: tenantly
 
 management:
+  metrics:
+    distribution:
+      percentiles:
+        http.server.requests: 0.5,0.95,0.99
+      percentiles-histogram:
+        http.server.requests: true
   endpoints:
     web:
       exposure:
@@ -93,6 +106,15 @@ management:
   endpoint:
     health:
       show-details: when_authorized
+
+logging:
+  structured:
+    format:
+      console: logstash
+    json:
+      add:
+        service: tenantly
+        environment: ${APP_ENV:local}
 
 springdoc:
   api-docs:
