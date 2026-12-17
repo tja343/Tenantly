@@ -12,7 +12,7 @@ flowchart LR
     RateLimit --> Services["CRM Services + RBAC (@PreAuthorize)"]
     Services --> Cache["Tenant-Prefixed Redis Cache (Phase 4)"]
     Services --> DB["PostgreSQL 16 (Hibernate Filter + RLS)"]
-    Services --> MQ["Kafka Workers (Phase 5; selected)"]
+    Services --> MQ["Kafka Workers (Phase 5)"]
     MQ --> SF["Salesforce REST API Sync (Phase 8)"]
     API --> Obs["Micrometer -> Prometheus -> Grafana (Phase 6)"]
 ```
@@ -56,3 +56,11 @@ flowchart LR
 - **Account CSV import:** `POST /api/v1/imports/accounts` accepts a UTF-8 CSV up to 5 MiB with `name,industry,website,phone` headers and returns an import-job ID. `GET /api/v1/imports/accounts/{id}` returns processing state, counts, and row-numbered validation errors. Job and error tables are tenant-scoped with RLS.
 - **Audit and email:** Audit events are persisted asynchronously after the originating CRM transaction commits. Lead conversion queues a notification event; the current email sender is an explicit logging/metrics stub with no external provider configured.
 - **Local Kafka:** Docker Compose runs a single-node Kafka broker on `localhost:9092`. Kafka topic creation provisions the event topic and its dead-letter topic; set `KAFKA_BOOTSTRAP_SERVERS` when the API runs outside the local default.
+
+## Phase 6 Observability and Load Checks
+
+- **Request context:** The security filter chain accepts a safe `X-Trace-Id` or generates one, returns it on the response, and places it in MDC. The JWT filter adds `tenant_id` and `user_id` for authenticated logs; filters clear all request context before servlet threads are reused. Kafka consumers use the event ID as their trace correlation value.
+- **Structured logs:** Spring Boot's built-in logstash JSON formatter includes MDC fields and fixed service/environment fields. The trace ID is a request correlation identifier; distributed trace export is not configured.
+- **Metrics:** HTTP request duration uses Micrometer histograms and p50/p95/p99. Existing cache, rate-limit, worker, and outbox counters/gauges are exported at `/actuator/prometheus`. Outbox depth aggregates by plan tier, and metric labels never contain raw tenant IDs.
+- **Prometheus and Grafana:** Compose starts Prometheus at `localhost:9090` and Grafana at `localhost:3000`, provisions the Prometheus datasource, loads `infra/grafana/dashboards/tenantly-overview.json`, and evaluates `infra/prometheus/alerts.yml`.
+- **Load script:** `infra/k6/crm-read-load.js` creates an isolated PRO tenant and warm account, then exercises account list/detail reads with latency, error-rate, and check thresholds. It requires the API at `BASE_URL` (default `http://localhost:8080`) and a local k6 binary.
