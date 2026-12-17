@@ -9,7 +9,7 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "accounts")
-public class Account extends TenantScopedEntity {
+public class Account extends CustomFieldEntity {
 
     @Column(nullable = false, length = 200)
     private String name;

@@ -11,7 +11,7 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "leads")
-public class Lead extends TenantScopedEntity {
+public class Lead extends CustomFieldEntity {
 
     @Column(name = "first_name", nullable = false, length = 100)
     private String firstName;

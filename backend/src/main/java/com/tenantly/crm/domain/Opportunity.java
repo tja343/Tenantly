@@ -12,7 +12,7 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "opportunities")
-public class Opportunity extends TenantScopedEntity {
+public class Opportunity extends CustomFieldEntity {
 
     @Column(name = "account_id", nullable = false)
     private UUID accountId;

@@ -8,7 +8,7 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "contacts")
-public class Contact extends TenantScopedEntity {
+public class Contact extends CustomFieldEntity {
 
     @Column(name = "account_id")
     private UUID accountId;
