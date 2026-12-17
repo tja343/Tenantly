@@ -8,11 +8,11 @@ Tenantly is a shared-database, shared-schema multi-tenant mini-CRM platform mode
 flowchart LR
     Client["React / TypeScript SPA"] --> API["Spring Boot API"]
     API --> Security["JwtAuthenticationFilter + TenantContext"]
-    Security --> RateLimit["Redis Token Bucket (Phase 4)"]
-    Security --> Services["CRM Services + RBAC (@PreAuthorize)"]
-    Services --> Cache["Redis Cache-Aside (Phase 4)"]
+    Security --> RateLimit["Redis Lua Token Bucket (Phase 4)"]
+    RateLimit --> Services["CRM Services + RBAC (@PreAuthorize)"]
+    Services --> Cache["Tenant-Prefixed Redis Cache (Phase 4)"]
     Services --> DB["PostgreSQL 16 (Hibernate Filter + RLS)"]
-    Services --> MQ["RabbitMQ Workers (Phase 5)"]
+    Services --> MQ["Kafka Workers (Phase 5; selected)"]
     MQ --> SF["Salesforce REST API Sync (Phase 8)"]
     API --> Obs["Micrometer -> Prometheus -> Grafana (Phase 6)"]
 ```
@@ -39,3 +39,12 @@ flowchart LR
 - **Querying:** List endpoints accept `filterField`/`filterValue` and `sortField`/`direction`. Filter and sort keys must resolve to active definitions for the current tenant and object. JSONB containment filters use GIN indexes; custom-field sorting is computed.
 - **Deletion:** Removing a definition also removes its key from that tenant's records in the same transaction to avoid orphaned custom data.
 - **Trade-off:** JSONB keeps common reads and record writes simple while avoiding per-tenant DDL. The ADR documents validation, indexing, sorting, and EAV alternatives in `docs/adr-001-custom-fields.md`.
+
+## Phase 4 Read Performance and Tenant Quotas
+
+- **Cache-aside:** Account detail responses and object-specific custom-field definitions are cached in Redis. Keys include a tenant hash tag; writes evict after the database transaction commits. Redis outages fall back to the database, and cache hits/misses are counted without tenant-id metric tags.
+- **Rate limits:** An atomic Redis Lua token bucket is applied after JWT authentication, keyed by tenant and configured by plan tier. Defaults are 60/1 token per second for FREE, 300/5 for PRO, and 1200/20 for ENTERPRISE (capacity/refill). Rejections return 429 and `Retry-After`; Redis failures fail open and increment a tier-only metric.
+- **Pagination:** CRM list APIs return `items` and a signed `nextCursor`. Cursors bind the tenant, object, filters, and sort to prevent accidental reuse with a different query. Page size defaults to 50 and is capped at 100. Keyset order uses `(created_at DESC, id DESC)` or a validated custom-field sort with those columns as tie-breakers.
+- **Indexes:** V4 adds active-row keyset indexes for the list query shapes and replaces the Phase 2 indexes used by those paths. V3 GIN indexes support JSONB containment filters.
+- **Broker choice:** Kafka was selected for Phase 5 queue workers; worker implementation and local broker deployment remain in that phase.
+- **Query plan reproduction:** `PostgresKeysetPlanIntegrationTest` seeds 100,000 accounts and prints `EXPLAIN (ANALYZE, BUFFERS)` before and after V4 indexes. The measured plan and timing depend on PostgreSQL and host configuration; see `docs/performance/keyset-query-plan.md`.
