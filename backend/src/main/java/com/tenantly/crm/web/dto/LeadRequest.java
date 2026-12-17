@@ -4,6 +4,7 @@ import com.tenantly.crm.domain.LeadStatus;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.util.Map;
 
 public record LeadRequest(
     @NotBlank @Size(max = 100) String firstName,
@@ -13,6 +14,11 @@ public record LeadRequest(
     @NotBlank @Size(max = 200) String company,
     @Size(max = 120) String title,
     @Size(max = 80) String source,
-    LeadStatus status
+    LeadStatus status,
+    Map<String, Object> customFields
 ) {
+    public LeadRequest(String firstName, String lastName, String email, String phone, String company,
+        String title, String source, LeadStatus status) {
+        this(firstName, lastName, email, phone, company, title, source, status, null);
+    }
 }

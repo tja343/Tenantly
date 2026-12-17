@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.data.domain.Sort;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -20,7 +21,11 @@ public class ContactController {
     @PostMapping public ResponseEntity<ContactResponse> create(@Valid @RequestBody ContactRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.create(request));
     }
-    @GetMapping public List<ContactResponse> list(@RequestParam(required = false) UUID accountId) { return service.list(accountId); }
+    @GetMapping public List<ContactResponse> list(@RequestParam(required = false) UUID accountId,
+        @RequestParam(required = false) String filterField, @RequestParam(required = false) String filterValue,
+        @RequestParam(required = false) String sortField, @RequestParam(defaultValue = "ASC") Sort.Direction direction) {
+        return service.list(accountId, filterField, filterValue, sortField, direction);
+    }
     @GetMapping("/{id}") public ContactResponse get(@PathVariable UUID id) { return service.get(id); }
     @PutMapping("/{id}") public ContactResponse update(@PathVariable UUID id, @Valid @RequestBody ContactRequest request) {
         return service.update(id, request);

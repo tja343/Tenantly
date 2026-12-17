@@ -10,6 +10,7 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.data.domain.Sort;
 
 @RestController
 @RequestMapping("/api/v1/leads")
@@ -20,7 +21,11 @@ public class LeadController {
     @PostMapping public ResponseEntity<LeadResponse> create(@Valid @RequestBody LeadRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.create(request));
     }
-    @GetMapping public List<LeadResponse> list(@RequestParam(required = false) LeadStatus status) { return service.list(status); }
+    @GetMapping public List<LeadResponse> list(@RequestParam(required = false) LeadStatus status,
+        @RequestParam(required = false) String filterField, @RequestParam(required = false) String filterValue,
+        @RequestParam(required = false) String sortField, @RequestParam(defaultValue = "ASC") Sort.Direction direction) {
+        return service.list(status, filterField, filterValue, sortField, direction);
+    }
     @GetMapping("/{id}") public LeadResponse get(@PathVariable UUID id) { return service.get(id); }
     @PutMapping("/{id}") public LeadResponse update(@PathVariable UUID id, @Valid @RequestBody LeadRequest request) {
         return service.update(id, request);

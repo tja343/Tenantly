@@ -4,6 +4,7 @@ import com.tenantly.crm.domain.Account;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.Map;
 
 public record AccountResponse(
     UUID id,
@@ -19,7 +20,8 @@ public record AccountResponse(
     String billingCountry,
     Instant createdAt,
     Instant updatedAt,
-    UUID createdBy
+    UUID createdBy,
+    Map<String, Object> customFields
 ) {
     public static AccountResponse from(Account a) {
         return new AccountResponse(
@@ -36,7 +38,8 @@ public record AccountResponse(
             a.getBillingCountry(),
             a.getCreatedAt(),
             a.getUpdatedAt(),
-            a.getCreatedBy()
+            a.getCreatedBy(),
+            a.getCustomFields()
         );
     }
 }

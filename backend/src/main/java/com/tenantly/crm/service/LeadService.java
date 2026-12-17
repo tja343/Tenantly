@@ -3,6 +3,7 @@ package com.tenantly.crm.service;
 import com.tenantly.crm.domain.Account;
 import com.tenantly.crm.domain.Contact;
 import com.tenantly.crm.domain.CrmEntityType;
+import com.tenantly.crm.domain.CustomFieldObjectType;
 import com.tenantly.crm.domain.Lead;
 import com.tenantly.crm.domain.LeadStatus;
 import com.tenantly.crm.domain.Opportunity;
@@ -26,6 +27,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,19 +40,25 @@ public class LeadService {
     private final ContactRepository contactRepository;
     private final OpportunityRepository opportunityRepository;
     private final AuditLogService auditLogService;
+    private final CustomFieldValidationService customFieldValidation;
+    private final CustomFieldRecordQueryService customFieldQuery;
 
     public LeadService(
         LeadRepository leadRepository,
         AccountRepository accountRepository,
         ContactRepository contactRepository,
         OpportunityRepository opportunityRepository,
-        AuditLogService auditLogService
+        AuditLogService auditLogService,
+        CustomFieldValidationService customFieldValidation,
+        CustomFieldRecordQueryService customFieldQuery
     ) {
         this.leadRepository = leadRepository;
         this.accountRepository = accountRepository;
         this.contactRepository = contactRepository;
         this.opportunityRepository = opportunityRepository;
         this.auditLogService = auditLogService;
+        this.customFieldValidation = customFieldValidation;
+        this.customFieldQuery = customFieldQuery;
     }
 
     @PreAuthorize("hasAnyRole('TENANT_ADMIN', 'SALES_MANAGER', 'SALES_REP')")
@@ -69,6 +77,7 @@ public class LeadService {
             request.company().trim()
         );
         applyFields(lead, request);
+        lead.setCustomFields(customFieldValidation.validate(tenantId, CustomFieldObjectType.LEAD, request.customFields()));
         Lead saved = leadRepository.save(lead);
         auditLogService.record(CrmEntityType.LEAD, saved.getId(), "CREATE", Map.of("company", saved.getCompany()));
         return LeadResponse.from(saved);
@@ -76,8 +85,15 @@ public class LeadService {
 
     @PreAuthorize("isAuthenticated()")
     @Transactional(readOnly = true)
-    public List<LeadResponse> list(LeadStatus status) {
+    public List<LeadResponse> list(LeadStatus status, String filterField, String filterValue, String sortField,
+        Sort.Direction direction) {
         UUID tenantId = TenantContext.requireTenantId();
+        if (customFieldQuery.requested(filterField, filterValue, sortField)) {
+            return customFieldQuery.search(CustomFieldObjectType.LEAD, Lead.class,
+                    filterField, filterValue, sortField, direction).stream()
+                .filter(lead -> status == null || status == lead.getStatus())
+                .map(LeadResponse::from).toList();
+        }
         List<Lead> leads = status != null
             ? leadRepository.findAllByTenantIdAndStatusOrderByCreatedAtDescIdDesc(tenantId, status)
             : leadRepository.findAllByTenantIdOrderByCreatedAtDescIdDesc(tenantId);
@@ -108,6 +124,9 @@ public class LeadService {
         lead.setLastName(request.lastName().trim());
         lead.setCompany(request.company().trim());
         applyFields(lead, request);
+        if (request.customFields() != null) {
+            lead.setCustomFields(customFieldValidation.validate(tenantId, CustomFieldObjectType.LEAD, request.customFields()));
+        }
         Lead saved = leadRepository.save(lead);
         auditLogService.record(CrmEntityType.LEAD, saved.getId(), "UPDATE", Map.of("status", saved.getStatus().name()));
         return LeadResponse.from(saved);

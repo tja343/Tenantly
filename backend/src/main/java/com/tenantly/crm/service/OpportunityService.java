@@ -2,6 +2,7 @@ package com.tenantly.crm.service;
 
 import com.tenantly.crm.domain.CrmEntityType;
 import com.tenantly.crm.domain.Contact;
+import com.tenantly.crm.domain.CustomFieldObjectType;
 import com.tenantly.crm.domain.Opportunity;
 import com.tenantly.crm.domain.OpportunityStage;
 import com.tenantly.crm.repository.AccountRepository;
@@ -16,6 +17,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,17 +29,23 @@ public class OpportunityService {
     private final AccountRepository accountRepository;
     private final ContactRepository contactRepository;
     private final AuditLogService auditLogService;
+    private final CustomFieldValidationService customFieldValidation;
+    private final CustomFieldRecordQueryService customFieldQuery;
 
     public OpportunityService(
         OpportunityRepository opportunityRepository,
         AccountRepository accountRepository,
         ContactRepository contactRepository,
-        AuditLogService auditLogService
+        AuditLogService auditLogService,
+        CustomFieldValidationService customFieldValidation,
+        CustomFieldRecordQueryService customFieldQuery
     ) {
         this.opportunityRepository = opportunityRepository;
         this.accountRepository = accountRepository;
         this.contactRepository = contactRepository;
         this.auditLogService = auditLogService;
+        this.customFieldValidation = customFieldValidation;
+        this.customFieldQuery = customFieldQuery;
     }
 
     @PreAuthorize("hasAnyRole('TENANT_ADMIN', 'SALES_MANAGER', 'SALES_REP')")
@@ -56,6 +64,7 @@ public class OpportunityService {
             request.name().trim()
         );
         applyFields(opportunity, request);
+        opportunity.setCustomFields(customFieldValidation.validate(tenantId, CustomFieldObjectType.OPPORTUNITY, request.customFields()));
         Opportunity saved = opportunityRepository.save(opportunity);
         auditLogService.record(CrmEntityType.OPPORTUNITY, saved.getId(), "CREATE",
             Map.of("name", saved.getName(), "stage", saved.getStage().name()));
@@ -64,8 +73,16 @@ public class OpportunityService {
 
     @PreAuthorize("isAuthenticated()")
     @Transactional(readOnly = true)
-    public List<OpportunityResponse> list(OpportunityStage stage, UUID accountId) {
+    public List<OpportunityResponse> list(OpportunityStage stage, UUID accountId, String filterField, String filterValue,
+        String sortField, Sort.Direction direction) {
         UUID tenantId = TenantContext.requireTenantId();
+        if (customFieldQuery.requested(filterField, filterValue, sortField)) {
+            return customFieldQuery.search(CustomFieldObjectType.OPPORTUNITY, Opportunity.class,
+                    filterField, filterValue, sortField, direction).stream()
+                .filter(item -> stage == null || stage == item.getStage())
+                .filter(item -> accountId == null || accountId.equals(item.getAccountId()))
+                .map(OpportunityResponse::from).toList();
+        }
         List<Opportunity> items;
         if (stage != null && accountId != null) {
             items = opportunityRepository.findAllByTenantIdAndStageAndAccountIdOrderByCreatedAtDescIdDesc(
@@ -102,6 +119,9 @@ public class OpportunityService {
         opportunity.setAccountId(request.accountId());
         opportunity.setName(request.name().trim());
         applyFields(opportunity, request);
+        if (request.customFields() != null) {
+            opportunity.setCustomFields(customFieldValidation.validate(tenantId, CustomFieldObjectType.OPPORTUNITY, request.customFields()));
+        }
         Opportunity saved = opportunityRepository.save(opportunity);
 
         String action = previousStage != saved.getStage() ? "STAGE_CHANGE" : "UPDATE";

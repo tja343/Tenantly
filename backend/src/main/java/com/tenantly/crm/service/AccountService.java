@@ -1,7 +1,8 @@
 package com.tenantly.crm.service;
 
-import com.tenantly.crm.domain.Account;
 import com.tenantly.crm.domain.CrmEntityType;
+import com.tenantly.crm.domain.CustomFieldObjectType;
+import com.tenantly.crm.domain.Account;
 import com.tenantly.crm.repository.AccountRepository;
 import com.tenantly.crm.security.SecurityUtils;
 import com.tenantly.crm.tenancy.TenantContext;
@@ -12,6 +13,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,10 +23,15 @@ public class AccountService {
 
     private final AccountRepository accountRepository;
     private final AuditLogService auditLogService;
+    private final CustomFieldValidationService customFieldValidation;
+    private final CustomFieldRecordQueryService customFieldQuery;
 
-    public AccountService(AccountRepository accountRepository, AuditLogService auditLogService) {
+    public AccountService(AccountRepository accountRepository, AuditLogService auditLogService,
+        CustomFieldValidationService customFieldValidation, CustomFieldRecordQueryService customFieldQuery) {
         this.accountRepository = accountRepository;
         this.auditLogService = auditLogService;
+        this.customFieldValidation = customFieldValidation;
+        this.customFieldQuery = customFieldQuery;
     }
 
     @PreAuthorize("hasAnyRole('TENANT_ADMIN', 'SALES_MANAGER', 'SALES_REP')")
@@ -35,6 +42,7 @@ public class AccountService {
 
         Account account = new Account(UUID.randomUUID(), tenantId, userId, userId, request.name().trim());
         applyFields(account, request);
+        account.setCustomFields(customFieldValidation.validate(tenantId, CustomFieldObjectType.ACCOUNT, request.customFields()));
         Account saved = accountRepository.save(account);
         auditLogService.record(CrmEntityType.ACCOUNT, saved.getId(), "CREATE", Map.of("name", saved.getName()));
         return AccountResponse.from(saved);
@@ -42,9 +50,12 @@ public class AccountService {
 
     @PreAuthorize("isAuthenticated()")
     @Transactional(readOnly = true)
-    public List<AccountResponse> list() {
+    public List<AccountResponse> list(String filterField, String filterValue, String sortField, Sort.Direction direction) {
         UUID tenantId = TenantContext.requireTenantId();
-        return accountRepository.findAllByTenantIdOrderByCreatedAtDescIdDesc(tenantId)
+        List<Account> records = customFieldQuery.requested(filterField, filterValue, sortField)
+            ? customFieldQuery.search(CustomFieldObjectType.ACCOUNT, Account.class, filterField, filterValue, sortField, direction)
+            : accountRepository.findAllByTenantIdOrderByCreatedAtDescIdDesc(tenantId);
+        return records
             .stream()
             .map(AccountResponse::from)
             .toList();
@@ -69,6 +80,9 @@ public class AccountService {
 
         account.setName(request.name().trim());
         applyFields(account, request);
+        if (request.customFields() != null) {
+            account.setCustomFields(customFieldValidation.validate(tenantId, CustomFieldObjectType.ACCOUNT, request.customFields()));
+        }
         Account saved = accountRepository.save(account);
         auditLogService.record(CrmEntityType.ACCOUNT, saved.getId(), "UPDATE", Map.of("name", saved.getName()));
         return AccountResponse.from(saved);

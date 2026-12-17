@@ -3,6 +3,7 @@ package com.tenantly.crm.web.dto;
 import com.tenantly.crm.domain.Contact;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.Map;
 
 public record ContactResponse(
     UUID id,
@@ -16,7 +17,8 @@ public record ContactResponse(
     String title,
     Instant createdAt,
     Instant updatedAt,
-    UUID createdBy
+    UUID createdBy,
+    Map<String, Object> customFields
 ) {
     public static ContactResponse from(Contact c) {
         return new ContactResponse(
@@ -31,7 +33,8 @@ public record ContactResponse(
             c.getTitle(),
             c.getCreatedAt(),
             c.getUpdatedAt(),
-            c.getCreatedBy()
+            c.getCreatedBy(),
+            c.getCustomFields()
         );
     }
 }

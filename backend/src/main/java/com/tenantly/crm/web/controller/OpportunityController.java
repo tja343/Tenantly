@@ -12,6 +12,7 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.data.domain.Sort;
 
 @RestController
 @RequestMapping("/api/v1/opportunities")
@@ -23,7 +24,11 @@ public class OpportunityController {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.create(request));
     }
     @GetMapping public List<OpportunityResponse> list(@RequestParam(required = false) OpportunityStage stage,
-        @RequestParam(required = false) UUID accountId) { return service.list(stage, accountId); }
+        @RequestParam(required = false) UUID accountId, @RequestParam(required = false) String filterField,
+        @RequestParam(required = false) String filterValue, @RequestParam(required = false) String sortField,
+        @RequestParam(defaultValue = "ASC") Sort.Direction direction) {
+        return service.list(stage, accountId, filterField, filterValue, sortField, direction);
+    }
     @GetMapping("/{id}") public OpportunityResponse get(@PathVariable UUID id) { return service.get(id); }
     @PutMapping("/{id}") public OpportunityResponse update(@PathVariable UUID id, @Valid @RequestBody OpportunityRequest request) {
         return service.update(id, request);

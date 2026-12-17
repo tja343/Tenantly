@@ -4,6 +4,7 @@ import com.tenantly.crm.domain.Lead;
 import com.tenantly.crm.domain.LeadStatus;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.Map;
 
 public record LeadResponse(
     UUID id,
@@ -23,7 +24,8 @@ public record LeadResponse(
     Instant convertedAt,
     Instant createdAt,
     Instant updatedAt,
-    UUID createdBy
+    UUID createdBy,
+    Map<String, Object> customFields
 ) {
     public static LeadResponse from(Lead l) {
         return new LeadResponse(
@@ -44,7 +46,8 @@ public record LeadResponse(
             l.getConvertedAt(),
             l.getCreatedAt(),
             l.getUpdatedAt(),
-            l.getCreatedBy()
+            l.getCreatedBy(),
+            l.getCustomFields()
         );
     }
 }

@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import java.util.Map;
 
 public record OpportunityResponse(
     UUID id,
@@ -21,7 +22,8 @@ public record OpportunityResponse(
     String description,
     Instant createdAt,
     Instant updatedAt,
-    UUID createdBy
+    UUID createdBy,
+    Map<String, Object> customFields
 ) {
     public static OpportunityResponse from(Opportunity o) {
         return new OpportunityResponse(
@@ -38,7 +40,8 @@ public record OpportunityResponse(
             o.getDescription(),
             o.getCreatedAt(),
             o.getUpdatedAt(),
-            o.getCreatedBy()
+            o.getCreatedBy(),
+            o.getCustomFields()
         );
     }
 }

@@ -2,6 +2,7 @@ package com.tenantly.crm.service;
 
 import com.tenantly.crm.domain.Contact;
 import com.tenantly.crm.domain.CrmEntityType;
+import com.tenantly.crm.domain.CustomFieldObjectType;
 import com.tenantly.crm.repository.AccountRepository;
 import com.tenantly.crm.repository.ContactRepository;
 import com.tenantly.crm.security.SecurityUtils;
@@ -13,6 +14,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,15 +25,21 @@ public class ContactService {
     private final ContactRepository contactRepository;
     private final AccountRepository accountRepository;
     private final AuditLogService auditLogService;
+    private final CustomFieldValidationService customFieldValidation;
+    private final CustomFieldRecordQueryService customFieldQuery;
 
     public ContactService(
         ContactRepository contactRepository,
         AccountRepository accountRepository,
-        AuditLogService auditLogService
+        AuditLogService auditLogService,
+        CustomFieldValidationService customFieldValidation,
+        CustomFieldRecordQueryService customFieldQuery
     ) {
         this.contactRepository = contactRepository;
         this.accountRepository = accountRepository;
         this.auditLogService = auditLogService;
+        this.customFieldValidation = customFieldValidation;
+        this.customFieldQuery = customFieldQuery;
     }
 
     @PreAuthorize("hasAnyRole('TENANT_ADMIN', 'SALES_MANAGER', 'SALES_REP')")
@@ -50,6 +58,7 @@ public class ContactService {
             request.lastName().trim()
         );
         applyFields(contact, request);
+        contact.setCustomFields(customFieldValidation.validate(tenantId, CustomFieldObjectType.CONTACT, request.customFields()));
         Contact saved = contactRepository.save(contact);
         auditLogService.record(CrmEntityType.CONTACT, saved.getId(), "CREATE",
             Map.of("name", saved.getFirstName() + " " + saved.getLastName()));
@@ -58,8 +67,15 @@ public class ContactService {
 
     @PreAuthorize("isAuthenticated()")
     @Transactional(readOnly = true)
-    public List<ContactResponse> list(UUID accountId) {
+    public List<ContactResponse> list(UUID accountId, String filterField, String filterValue, String sortField,
+        Sort.Direction direction) {
         UUID tenantId = TenantContext.requireTenantId();
+        if (customFieldQuery.requested(filterField, filterValue, sortField)) {
+            return customFieldQuery.search(CustomFieldObjectType.CONTACT, Contact.class,
+                    filterField, filterValue, sortField, direction).stream()
+                .filter(contact -> accountId == null || accountId.equals(contact.getAccountId()))
+                .map(ContactResponse::from).toList();
+        }
         List<Contact> contacts = accountId != null
             ? contactRepository.findAllByTenantIdAndAccountIdOrderByCreatedAtDescIdDesc(tenantId, accountId)
             : contactRepository.findAllByTenantIdOrderByCreatedAtDescIdDesc(tenantId);
@@ -87,6 +103,9 @@ public class ContactService {
         contact.setFirstName(request.firstName().trim());
         contact.setLastName(request.lastName().trim());
         applyFields(contact, request);
+        if (request.customFields() != null) {
+            contact.setCustomFields(customFieldValidation.validate(tenantId, CustomFieldObjectType.CONTACT, request.customFields()));
+        }
         Contact saved = contactRepository.save(contact);
         auditLogService.record(CrmEntityType.CONTACT, saved.getId(), "UPDATE",
             Map.of("name", saved.getFirstName() + " " + saved.getLastName()));
