@@ -11,6 +11,13 @@ spring:
     password: ${DB_APP_PASSWORD:tenantly_app_dev}
     driver-class-name: org.postgresql.Driver
 
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 2s
+
   jpa:
     open-in-view: false
     hibernate:
@@ -30,6 +37,20 @@ spring:
     password: ${DB_MIGRATION_PASSWORD:tenantly_owner_dev}
 
 tenantly:
+  rate-limit:
+    plans:
+      FREE:
+        capacity: 60
+        refill-per-second: 1
+      PRO:
+        capacity: 300
+        refill-per-second: 5
+      ENTERPRISE:
+        capacity: 1200
+        refill-per-second: 20
+  cache:
+    account-details-ttl: 5m
+    custom-field-definitions-ttl: 15m
   security:
     jwt:
       secret: ${JWT_SECRET:dGhpcy1pcy1hLXZlcnktc2VjdXJlLWRldi1vbmx5LWp3dC1zZWNyZXQta2V5LTI1Ng==}

@@ -18,6 +18,7 @@ import com.tenantly.crm.web.dto.CustomFieldDefinitionResponse;
 import com.tenantly.crm.web.dto.UpdateCustomFieldDefinitionRequest;
 import com.tenantly.crm.web.error.ConflictException;
 import com.tenantly.crm.web.error.ResourceNotFoundException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -33,16 +34,21 @@ public class CustomFieldDefinitionService {
     private final ContactRepository contacts;
     private final LeadRepository leads;
     private final OpportunityRepository opportunities;
+    private final TenantCacheService cache;
+    private final CustomFieldDefinitionReadService readService;
 
     public CustomFieldDefinitionService(CustomFieldDefinitionRepository definitions,
         CustomFieldValidationService validation, AccountRepository accounts, ContactRepository contacts,
-        LeadRepository leads, OpportunityRepository opportunities) {
+        LeadRepository leads, OpportunityRepository opportunities, TenantCacheService cache,
+        CustomFieldDefinitionReadService readService) {
         this.definitions = definitions;
         this.validation = validation;
         this.accounts = accounts;
         this.contacts = contacts;
         this.leads = leads;
         this.opportunities = opportunities;
+        this.cache = cache;
+        this.readService = readService;
     }
 
     @PreAuthorize("hasAnyRole('TENANT_ADMIN', 'SALES_MANAGER')")
@@ -59,15 +65,16 @@ public class CustomFieldDefinitionService {
         CustomFieldDefinition definition = definitions.save(new CustomFieldDefinition(UUID.randomUUID(), tenantId,
             actorId, actorId, request.objectType(), key, request.label().trim(), request.fieldType(),
             request.required(), options, rules));
+        cache.evictDefinitions(tenantId, request.objectType());
         return CustomFieldDefinitionResponse.from(definition);
     }
 
     @PreAuthorize("isAuthenticated()")
-    @Transactional(readOnly = true)
     public List<CustomFieldDefinitionResponse> list(CustomFieldObjectType objectType) {
         UUID tenantId = TenantContext.requireTenantId();
-        return definitions.findAllByTenantIdAndObjectTypeOrderByCreatedAtAscIdAsc(tenantId, objectType)
-            .stream().map(CustomFieldDefinitionResponse::from).toList();
+        return cache.getOrLoad("custom-field-definitions", cache.definitionsKey(tenantId, objectType),
+            new TypeReference<List<CustomFieldDefinitionResponse>>() { }, cache.customFieldDefinitionsTtl(),
+            () -> readService.load(tenantId, objectType));
     }
 
     @PreAuthorize("hasAnyRole('TENANT_ADMIN', 'SALES_MANAGER')")
@@ -78,7 +85,9 @@ public class CustomFieldDefinitionService {
         var options = validation.validateOptions(definition.getFieldType(), request.picklistOptions());
         var rules = validation.validateRules(definition.getFieldType(), request.maxLength(), request.min(), request.max());
         definition.update(request.label().trim(), request.required(), options, rules);
-        return CustomFieldDefinitionResponse.from(definitions.save(definition));
+        CustomFieldDefinitionResponse updated = CustomFieldDefinitionResponse.from(definitions.save(definition));
+        cache.evictDefinitions(tenantId, definition.getObjectType());
+        return updated;
     }
 
     @PreAuthorize("hasAnyRole('TENANT_ADMIN', 'SALES_MANAGER')")
@@ -95,6 +104,7 @@ public class CustomFieldDefinitionService {
         }
         definition.softDelete(java.time.Instant.now());
         definitions.save(definition);
+        cache.evictDefinitions(tenantId, definition.getObjectType());
     }
 
     private CustomFieldDefinition find(UUID id, UUID tenantId) {

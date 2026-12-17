@@ -8,7 +8,9 @@ import com.tenantly.crm.security.SecurityUtils;
 import com.tenantly.crm.tenancy.TenantContext;
 import com.tenantly.crm.web.dto.AccountRequest;
 import com.tenantly.crm.web.dto.AccountResponse;
+import com.tenantly.crm.web.dto.CursorPage;
 import com.tenantly.crm.web.error.ResourceNotFoundException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -25,13 +27,18 @@ public class AccountService {
     private final AuditLogService auditLogService;
     private final CustomFieldValidationService customFieldValidation;
     private final CustomFieldRecordQueryService customFieldQuery;
+    private final TenantCacheService cache;
+    private final AccountReadService accountReadService;
 
     public AccountService(AccountRepository accountRepository, AuditLogService auditLogService,
-        CustomFieldValidationService customFieldValidation, CustomFieldRecordQueryService customFieldQuery) {
+        CustomFieldValidationService customFieldValidation, CustomFieldRecordQueryService customFieldQuery,
+        TenantCacheService cache, AccountReadService accountReadService) {
         this.accountRepository = accountRepository;
         this.auditLogService = auditLogService;
         this.customFieldValidation = customFieldValidation;
         this.customFieldQuery = customFieldQuery;
+        this.cache = cache;
+        this.accountReadService = accountReadService;
     }
 
     @PreAuthorize("hasAnyRole('TENANT_ADMIN', 'SALES_MANAGER', 'SALES_REP')")
@@ -50,24 +57,18 @@ public class AccountService {
 
     @PreAuthorize("isAuthenticated()")
     @Transactional(readOnly = true)
-    public List<AccountResponse> list(String filterField, String filterValue, String sortField, Sort.Direction direction) {
-        UUID tenantId = TenantContext.requireTenantId();
-        List<Account> records = customFieldQuery.requested(filterField, filterValue, sortField)
-            ? customFieldQuery.search(CustomFieldObjectType.ACCOUNT, Account.class, filterField, filterValue, sortField, direction)
-            : accountRepository.findAllByTenantIdOrderByCreatedAtDescIdDesc(tenantId);
-        return records
-            .stream()
-            .map(AccountResponse::from)
-            .toList();
+    public CursorPage<AccountResponse> list(String filterField, String filterValue, String sortField,
+        Sort.Direction direction, String cursor, int pageSize) {
+        CursorPage<Account> page = customFieldQuery.page(CustomFieldObjectType.ACCOUNT, Account.class,
+            null, null, filterField, filterValue, sortField, direction, cursor, pageSize);
+        return new CursorPage<>(page.items().stream().map(AccountResponse::from).toList(), page.nextCursor());
     }
 
     @PreAuthorize("isAuthenticated()")
-    @Transactional(readOnly = true)
     public AccountResponse get(UUID id) {
         UUID tenantId = TenantContext.requireTenantId();
-        Account account = accountRepository.findByIdAndTenantId(id, tenantId)
-            .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
-        return AccountResponse.from(account);
+        return cache.getOrLoad("account-details", cache.accountKey(tenantId, id),
+            new TypeReference<AccountResponse>() { }, cache.accountDetailsTtl(), () -> accountReadService.load(id));
     }
 
     @PreAuthorize("hasAnyRole('TENANT_ADMIN', 'SALES_MANAGER', 'SALES_REP')")
@@ -84,6 +85,7 @@ public class AccountService {
             account.setCustomFields(customFieldValidation.validate(tenantId, CustomFieldObjectType.ACCOUNT, request.customFields()));
         }
         Account saved = accountRepository.save(account);
+        cache.evictAccount(tenantId, saved.getId());
         auditLogService.record(CrmEntityType.ACCOUNT, saved.getId(), "UPDATE", Map.of("name", saved.getName()));
         return AccountResponse.from(saved);
     }
@@ -96,6 +98,7 @@ public class AccountService {
             .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
         account.softDelete(Instant.now());
         accountRepository.save(account);
+        cache.evictAccount(tenantId, account.getId());
         auditLogService.record(CrmEntityType.ACCOUNT, account.getId(), "DELETE", Map.of("name", account.getName()));
     }
 

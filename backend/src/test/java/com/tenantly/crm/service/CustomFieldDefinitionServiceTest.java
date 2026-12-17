@@ -42,6 +42,8 @@ class CustomFieldDefinitionServiceTest {
     @Mock ContactRepository contacts;
     @Mock LeadRepository leads;
     @Mock OpportunityRepository opportunities;
+    @Mock TenantCacheService cache;
+    @Mock CustomFieldDefinitionReadService readService;
     CustomFieldDefinitionService service;
     UUID tenantId;
     UUID actorId;
@@ -52,7 +54,8 @@ class CustomFieldDefinitionServiceTest {
         var principal = new TenantlyPrincipal(actorId, tenantId, "acme", "admin@example.test", Role.TENANT_ADMIN, PlanTier.PRO);
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
             principal, "", principal.authorities()));
-        service = new CustomFieldDefinitionService(definitions, validation, accounts, contacts, leads, opportunities);
+        service = new CustomFieldDefinitionService(definitions, validation, accounts, contacts, leads, opportunities,
+            cache, readService);
     }
 
     @AfterEach void cleanUp() { TenantContext.clear(); SecurityContextHolder.clearContext(); }
