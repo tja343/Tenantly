@@ -15,5 +15,11 @@ public interface OpportunityRepository extends JpaRepository<Opportunity, UUID> 
 
     List<Opportunity> findAllByTenantIdAndStageOrderByCreatedAtDescIdDesc(UUID tenantId, OpportunityStage stage);
 
+    List<Opportunity> findAllByTenantIdAndStageAndAccountIdOrderByCreatedAtDescIdDesc(
+        UUID tenantId,
+        OpportunityStage stage,
+        UUID accountId
+    );
+
     List<Opportunity> findAllByTenantIdAndAccountIdOrderByCreatedAtDescIdDesc(UUID tenantId, UUID accountId);
 }

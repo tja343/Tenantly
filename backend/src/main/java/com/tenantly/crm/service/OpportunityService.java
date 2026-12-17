@@ -1,6 +1,7 @@
 package com.tenantly.crm.service;
 
 import com.tenantly.crm.domain.CrmEntityType;
+import com.tenantly.crm.domain.Contact;
 import com.tenantly.crm.domain.Opportunity;
 import com.tenantly.crm.domain.OpportunityStage;
 import com.tenantly.crm.repository.AccountRepository;
@@ -66,7 +67,10 @@ public class OpportunityService {
     public List<OpportunityResponse> list(OpportunityStage stage, UUID accountId) {
         UUID tenantId = TenantContext.requireTenantId();
         List<Opportunity> items;
-        if (stage != null) {
+        if (stage != null && accountId != null) {
+            items = opportunityRepository.findAllByTenantIdAndStageAndAccountIdOrderByCreatedAtDescIdDesc(
+                tenantId, stage, accountId);
+        } else if (stage != null) {
             items = opportunityRepository.findAllByTenantIdAndStageOrderByCreatedAtDescIdDesc(tenantId, stage);
         } else if (accountId != null) {
             items = opportunityRepository.findAllByTenantIdAndAccountIdOrderByCreatedAtDescIdDesc(tenantId, accountId);
@@ -138,8 +142,12 @@ public class OpportunityService {
         if (accountRepository.findByIdAndTenantId(accountId, tenantId).isEmpty()) {
             throw new ResourceNotFoundException("Referenced account not found");
         }
-        if (contactId != null && contactRepository.findByIdAndTenantId(contactId, tenantId).isEmpty()) {
-            throw new ResourceNotFoundException("Referenced contact not found");
+        if (contactId != null) {
+            Contact contact = contactRepository.findByIdAndTenantId(contactId, tenantId)
+                .orElseThrow(() -> new ResourceNotFoundException("Referenced contact not found"));
+            if (!accountId.equals(contact.getAccountId())) {
+                throw new ResourceNotFoundException("Referenced contact is not associated with the account");
+            }
         }
     }
 
