@@ -31,3 +31,11 @@ flowchart LR
 - **CRM API:** `/api/v1/accounts`, `/contacts`, `/leads`, `/opportunities`, `/activities`, and `/audit-logs` expose validated DTOs. Leads convert atomically into an account and contact, with an optional opportunity, and the conversion is recorded in the audit log.
 - **RBAC:** `TENANT_ADMIN`, `SALES_MANAGER`, and `SALES_REP` can create CRM records; only tenant admins and sales managers can delete them. Sales reps can update records they own. All authenticated roles, including `READ_ONLY`, can read tenant data. Role checks are enforced in service methods, with ownership checks for record mutations.
 - **Verification:** Unit tests cover lead tenant scoping and conversion invariants; H2 integration coverage exercises the Hibernate filter; an opt-in Testcontainers PostgreSQL test verifies tenant-scoped reads and rejected cross-tenant writes under a `NOBYPASSRLS` role.
+
+## Phase 3 Tenant-Defined Custom Fields
+
+- **Definitions:** `custom_field_definitions` stores each tenant's object-specific field key, label, type, required flag, picklist options, and validation rules. Keys and types stay stable after creation; managers/admins can manage definitions.
+- **Values:** Accounts, Contacts, Leads, and Opportunities store custom values in a `custom_fields JSONB` column. Write requests are checked against the current tenant's definitions before persistence; definitions are never accepted from the client as authority.
+- **Querying:** List endpoints accept `filterField`/`filterValue` and `sortField`/`direction`. Filter and sort keys must resolve to active definitions for the current tenant and object. JSONB containment filters use GIN indexes; custom-field sorting is computed.
+- **Deletion:** Removing a definition also removes its key from that tenant's records in the same transaction to avoid orphaned custom data.
+- **Trade-off:** JSONB keeps common reads and record writes simple while avoiding per-tenant DDL. The ADR documents validation, indexing, sorting, and EAV alternatives in `docs/adr-001-custom-fields.md`.

@@ -34,6 +34,8 @@ class LeadServiceTest {
     @Mock ContactRepository contacts;
     @Mock OpportunityRepository opportunities;
     @Mock AuditLogService auditLogs;
+    @Mock CustomFieldValidationService customFieldValidation;
+    @Mock CustomFieldRecordQueryService customFieldQuery;
     LeadService service;
     UUID tenantId;
     UUID userId;
@@ -43,7 +45,7 @@ class LeadServiceTest {
         TenantContext.set(new TenantContext.TenantIdentity(tenantId, "tenant", PlanTier.PRO));
         var principal = new TenantlyPrincipal(userId, tenantId, "tenant", "rep@example.test", Role.SALES_REP, PlanTier.PRO);
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(principal, "", principal.authorities()));
-        service = new LeadService(leads, accounts, contacts, opportunities, auditLogs);
+        service = new LeadService(leads, accounts, contacts, opportunities, auditLogs, customFieldValidation, customFieldQuery);
     }
 
     @AfterEach void cleanUp() { TenantContext.clear(); SecurityContextHolder.clearContext(); }

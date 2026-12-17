@@ -8,6 +8,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.UUID;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -15,7 +16,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-/** Verifies PostgreSQL's RLS behavior with the same NOBYPASSRLS role used at runtime. */
+/** Runs real migrations, then checks RLS using the runtime NOBYPASSRLS role. */
 @Testcontainers(disabledWithoutDocker = true)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class PostgresRlsIntegrationTest {
@@ -26,47 +27,106 @@ class PostgresRlsIntegrationTest {
         .withPassword("owner_test")
         .withInitScript("postgres-rls-init.sql");
 
-    @BeforeAll
-    void createPolicyAndSeedRows() throws Exception {
-        UUID tenantA = UUID.randomUUID();
-        UUID tenantB = UUID.randomUUID();
-        try (Connection c = ownerConnection(); Statement s = c.createStatement()) {
-            s.execute("CREATE TABLE rls_probe (id uuid PRIMARY KEY, tenant_id uuid NOT NULL)");
-            s.execute("ALTER TABLE rls_probe ENABLE ROW LEVEL SECURITY");
-            s.execute("ALTER TABLE rls_probe FORCE ROW LEVEL SECURITY");
-            s.execute("CREATE POLICY tenant_probe ON rls_probe USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid) WITH CHECK (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid)");
-            s.execute("GRANT SELECT, INSERT ON rls_probe TO tenantly_app");
-            try (PreparedStatement insert = c.prepareStatement("INSERT INTO rls_probe VALUES (?, ?), (?, ?)")) {
-                insert.setObject(1, UUID.randomUUID()); insert.setObject(2, tenantA);
-                insert.setObject(3, UUID.randomUUID()); insert.setObject(4, tenantB);
-                insert.executeUpdate();
-            }
-        }
-        tenantOne = tenantA;
-        tenantTwo = tenantB;
-    }
-
     private UUID tenantOne;
     private UUID tenantTwo;
+    private UUID userForTenantTwo;
+
+    @BeforeAll
+    void migrateAndSeedRows() throws Exception {
+        Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+            .locations("classpath:db/migration").load().migrate();
+        tenantOne = UUID.randomUUID();
+        tenantTwo = UUID.randomUUID();
+        UUID userOne = UUID.randomUUID();
+        userForTenantTwo = UUID.randomUUID();
+        try (Connection connection = ownerConnection()) {
+            insertTenant(connection, tenantOne, "tenant-a");
+            insertTenant(connection, tenantTwo, "tenant-b");
+            insertUser(connection, userOne, tenantOne, "a@example.test");
+            insertUser(connection, userForTenantTwo, tenantTwo, "b@example.test");
+            insertAccount(connection, UUID.randomUUID(), tenantOne, userOne, "A account");
+            insertAccount(connection, UUID.randomUUID(), tenantTwo, userForTenantTwo, "B account");
+            insertCustomDefinition(connection, UUID.randomUUID(), tenantOne, userOne);
+            insertCustomDefinition(connection, UUID.randomUUID(), tenantTwo, userForTenantTwo);
+        }
+    }
 
     @Test
-    void rlsScopesReadsAndRejectsCrossTenantWrites() throws Exception {
-        try (Connection c = appConnection(); Statement s = c.createStatement()) {
-            s.execute("BEGIN");
-            try (PreparedStatement setTenant = c.prepareStatement("SELECT set_config('app.current_tenant_id', ?, true)")) {
-                setTenant.setString(1, tenantOne.toString()); setTenant.execute();
+    void actualMigrationPoliciesScopeReadsAndRejectCrossTenantWrites() throws Exception {
+        try (Connection connection = appConnection(); Statement statement = connection.createStatement()) {
+            statement.execute("BEGIN");
+            try (PreparedStatement setTenant = connection.prepareStatement(
+                "SELECT set_config('app.current_tenant_id', ?, true)")) {
+                setTenant.setString(1, tenantOne.toString());
+                setTenant.execute();
             }
-            try (ResultSet rs = s.executeQuery("SELECT tenant_id FROM rls_probe")) {
-                assertThat(rs.next()).isTrue();
-                assertThat(rs.getObject(1, UUID.class)).isEqualTo(tenantOne);
-                assertThat(rs.next()).isFalse();
+            try (ResultSet accounts = statement.executeQuery("SELECT tenant_id FROM accounts ORDER BY name")) {
+                assertThat(accounts.next()).isTrue();
+                assertThat(accounts.getObject(1, UUID.class)).isEqualTo(tenantOne);
+                assertThat(accounts.next()).isFalse();
             }
-            try (PreparedStatement insert = c.prepareStatement("INSERT INTO rls_probe VALUES (?, ?)")) {
-                insert.setObject(1, UUID.randomUUID()); insert.setObject(2, tenantTwo);
+            try (ResultSet definitions = statement.executeQuery("SELECT tenant_id FROM custom_field_definitions")) {
+                assertThat(definitions.next()).isTrue();
+                assertThat(definitions.getObject(1, UUID.class)).isEqualTo(tenantOne);
+                assertThat(definitions.next()).isFalse();
+            }
+            try (PreparedStatement insert = connection.prepareStatement(
+                "INSERT INTO accounts (id, tenant_id, owner_id, name, created_by) VALUES (?, ?, ?, ?, ?)")) {
+                insert.setObject(1, UUID.randomUUID());
+                insert.setObject(2, tenantTwo);
+                insert.setObject(3, userForTenantTwo);
+                insert.setString(4, "Cross tenant");
+                insert.setObject(5, userForTenantTwo);
                 org.assertj.core.api.Assertions.assertThatThrownBy(insert::executeUpdate)
                     .isInstanceOf(java.sql.SQLException.class);
             }
-            s.execute("ROLLBACK");
+            statement.execute("ROLLBACK");
+        }
+    }
+
+    private void insertTenant(Connection connection, UUID id, String slug) throws Exception {
+        try (PreparedStatement statement = connection.prepareStatement(
+            "INSERT INTO tenants (id, name, slug) VALUES (?, ?, ?)")) {
+            statement.setObject(1, id);
+            statement.setString(2, slug);
+            statement.setString(3, slug);
+            statement.executeUpdate();
+        }
+    }
+
+    private void insertUser(Connection connection, UUID id, UUID tenantId, String email) throws Exception {
+        try (PreparedStatement statement = connection.prepareStatement(
+            "INSERT INTO users (id, tenant_id, email, password_hash, full_name, role) " +
+                "VALUES (?, ?, ?, 'hash', 'Test User', 'TENANT_ADMIN')")) {
+            statement.setObject(1, id);
+            statement.setObject(2, tenantId);
+            statement.setString(3, email);
+            statement.executeUpdate();
+        }
+    }
+
+    private void insertAccount(Connection connection, UUID id, UUID tenantId, UUID ownerId, String name) throws Exception {
+        try (PreparedStatement statement = connection.prepareStatement(
+            "INSERT INTO accounts (id, tenant_id, owner_id, name, created_by) VALUES (?, ?, ?, ?, ?)")) {
+            statement.setObject(1, id);
+            statement.setObject(2, tenantId);
+            statement.setObject(3, ownerId);
+            statement.setString(4, name);
+            statement.setObject(5, ownerId);
+            statement.executeUpdate();
+        }
+    }
+
+    private void insertCustomDefinition(Connection connection, UUID id, UUID tenantId, UUID ownerId) throws Exception {
+        try (PreparedStatement statement = connection.prepareStatement(
+            "INSERT INTO custom_field_definitions " +
+                "(id, tenant_id, owner_id, object_type, field_key, label, field_type, created_by) " +
+                "VALUES (?, ?, ?, 'ACCOUNT', 'territory', 'Territory', 'TEXT', ?)")) {
+            statement.setObject(1, id);
+            statement.setObject(2, tenantId);
+            statement.setObject(3, ownerId);
+            statement.setObject(4, ownerId);
+            statement.executeUpdate();
         }
     }
 
