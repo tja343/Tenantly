@@ -64,3 +64,10 @@ flowchart LR
 - **Metrics:** HTTP request duration uses Micrometer histograms and p50/p95/p99. Existing cache, rate-limit, worker, and outbox counters/gauges are exported at `/actuator/prometheus`. Outbox depth aggregates by plan tier, and metric labels never contain raw tenant IDs.
 - **Prometheus and Grafana:** Compose starts Prometheus at `localhost:9090` and Grafana at `localhost:3000`, provisions the Prometheus datasource, loads `infra/grafana/dashboards/tenantly-overview.json`, and evaluates `infra/prometheus/alerts.yml`.
 - **Load script:** `infra/k6/crm-read-load.js` creates an isolated PRO tenant and warm account, then exercises account list/detail reads with latency, error-rate, and check thresholds. It requires the API at `BASE_URL` (default `http://localhost:8080`) and a local k6 binary.
+
+## Phase 7 React Dashboard
+
+- **Application shell:** The React + TypeScript SPA provides tenant login, a workspace overview, searchable CRM lists, record detail/edit screens, an Opportunity kanban pipeline, custom-field administration, and account CSV import progress.
+- **API boundary:** The Vite development server proxies `/api` to the backend; the production Nginx image serves the SPA and proxies API calls to the `api` Compose service. This keeps browser API calls same-origin without introducing permissive backend CORS rules.
+- **Session handling:** Access JWTs stay in memory. The refresh token is held in `sessionStorage` for tab-scoped recovery because the current API returns tokens in JSON and does not set HttpOnly cookies. Logout revokes the refresh token.
+- **Browser checks:** Playwright specs create isolated PRO tenants through the API and cover login, lead conversion, and Opportunity stage changes. Run them with the API and infrastructure services available.

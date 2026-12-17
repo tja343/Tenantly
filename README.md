@@ -20,11 +20,12 @@ Copy-Item infra/.env.example infra/.env
 docker compose --env-file infra/.env -f infra/docker-compose.yml up --build -d
 ```
 
-The stack includes PostgreSQL, Redis, Kafka, the API, Prometheus, and Grafana. The first API startup applies Flyway migrations. Prometheus scrapes the API's `/actuator/prometheus` endpoint.
+The stack includes PostgreSQL, Redis, Kafka, the API, React frontend, Prometheus, and Grafana. The first API startup applies Flyway migrations. Prometheus scrapes the API's `/actuator/prometheus` endpoint.
 
 - Grafana: `http://localhost:3000` (credentials from `infra/.env`, default `admin` / `tenantly_dev`)
 - Prometheus: `http://localhost:9090`
 - API Swagger UI: `http://localhost:8080/swagger-ui.html`
+- Tenantly dashboard: `http://localhost:5173`
 
 Run the account read load scenario with k6 installed:
 

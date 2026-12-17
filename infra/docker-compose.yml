@@ -112,6 +112,16 @@ services:
     depends_on:
       - prometheus
 
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    container_name: tenantly-frontend
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
+    depends_on:
+      - api
+
 volumes:
   tenantly_pgdata:
   tenantly_redisdata:
