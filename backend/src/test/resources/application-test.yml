@@ -1,4 +1,7 @@
 spring:
+  kafka:
+    listener:
+      auto-startup: false
   datasource:
     url: jdbc:h2:mem:tenantly_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
     driver-class-name: org.h2.Driver
@@ -11,6 +14,9 @@ spring:
     enabled: false
 
 tenantly:
+  messaging:
+    outbox-enabled: false
+    topic-management-enabled: false
   security:
     jwt:
       secret: dGVzdC1zZWNyZXQta2V5LWZvci1qd3QtdG9rZW4tc2lnbmluZy1hdC1sZWFzdC0yNTYtYml0cw==

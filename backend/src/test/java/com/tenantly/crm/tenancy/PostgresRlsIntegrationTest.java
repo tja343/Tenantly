@@ -48,6 +48,8 @@ class PostgresRlsIntegrationTest {
             insertAccount(connection, UUID.randomUUID(), tenantTwo, userForTenantTwo, "B account");
             insertCustomDefinition(connection, UUID.randomUUID(), tenantOne, userOne);
             insertCustomDefinition(connection, UUID.randomUUID(), tenantTwo, userForTenantTwo);
+            insertAsyncRows(connection, tenantOne, userOne);
+            insertAsyncRows(connection, tenantTwo, userForTenantTwo);
         }
     }
 
@@ -69,6 +71,16 @@ class PostgresRlsIntegrationTest {
                 assertThat(definitions.next()).isTrue();
                 assertThat(definitions.getObject(1, UUID.class)).isEqualTo(tenantOne);
                 assertThat(definitions.next()).isFalse();
+            }
+            try (ResultSet outbox = statement.executeQuery("SELECT tenant_id FROM tenant_outbox_events")) {
+                assertThat(outbox.next()).isTrue();
+                assertThat(outbox.getObject(1, UUID.class)).isEqualTo(tenantOne);
+                assertThat(outbox.next()).isFalse();
+            }
+            try (ResultSet jobs = statement.executeQuery("SELECT tenant_id FROM import_jobs")) {
+                assertThat(jobs.next()).isTrue();
+                assertThat(jobs.getObject(1, UUID.class)).isEqualTo(tenantOne);
+                assertThat(jobs.next()).isFalse();
             }
             try (PreparedStatement insert = connection.prepareStatement(
                 "INSERT INTO accounts (id, tenant_id, owner_id, name, created_by) VALUES (?, ?, ?, ?, ?)")) {
@@ -127,6 +139,21 @@ class PostgresRlsIntegrationTest {
             statement.setObject(3, ownerId);
             statement.setObject(4, ownerId);
             statement.executeUpdate();
+        }
+    }
+
+    private void insertAsyncRows(Connection connection, UUID tenantId, UUID ownerId) throws Exception {
+        UUID jobId = UUID.randomUUID();
+        try (PreparedStatement outbox = connection.prepareStatement(
+            "INSERT INTO tenant_outbox_events (id, tenant_id, owner_id, created_by, event_type, payload) " +
+                "VALUES (?, ?, ?, ?, 'TEST', '{}')")) {
+            outbox.setObject(1, UUID.randomUUID()); outbox.setObject(2, tenantId);
+            outbox.setObject(3, ownerId); outbox.setObject(4, ownerId); outbox.executeUpdate();
+        }
+        try (PreparedStatement job = connection.prepareStatement(
+            "INSERT INTO import_jobs (id, tenant_id, owner_id, created_by, source_csv) VALUES (?, ?, ?, ?, 'name,industry,website,phone')")) {
+            job.setObject(1, jobId); job.setObject(2, tenantId); job.setObject(3, ownerId); job.setObject(4, ownerId);
+            job.executeUpdate();
         }
     }
 
