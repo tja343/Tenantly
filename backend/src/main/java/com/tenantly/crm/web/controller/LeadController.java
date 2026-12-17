@@ -1,6 +1,7 @@
 package com.tenantly.crm.web.controller;
 
 import com.tenantly.crm.domain.LeadStatus;
+import com.tenantly.crm.web.dto.CursorPage;
 import com.tenantly.crm.service.LeadService;
 import com.tenantly.crm.web.dto.*;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -21,10 +22,11 @@ public class LeadController {
     @PostMapping public ResponseEntity<LeadResponse> create(@Valid @RequestBody LeadRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.create(request));
     }
-    @GetMapping public List<LeadResponse> list(@RequestParam(required = false) LeadStatus status,
+    @GetMapping public CursorPage<LeadResponse> list(@RequestParam(required = false) LeadStatus status,
         @RequestParam(required = false) String filterField, @RequestParam(required = false) String filterValue,
-        @RequestParam(required = false) String sortField, @RequestParam(defaultValue = "ASC") Sort.Direction direction) {
-        return service.list(status, filterField, filterValue, sortField, direction);
+        @RequestParam(required = false) String sortField, @RequestParam(defaultValue = "ASC") Sort.Direction direction,
+        @RequestParam(required = false) String cursor, @RequestParam(defaultValue = "50") int pageSize) {
+        return service.list(status, filterField, filterValue, sortField, direction, cursor, pageSize);
     }
     @GetMapping("/{id}") public LeadResponse get(@PathVariable UUID id) { return service.get(id); }
     @PutMapping("/{id}") public LeadResponse update(@PathVariable UUID id, @Valid @RequestBody LeadRequest request) {

@@ -9,6 +9,7 @@ import com.tenantly.crm.security.SecurityUtils;
 import com.tenantly.crm.tenancy.TenantContext;
 import com.tenantly.crm.web.dto.ContactRequest;
 import com.tenantly.crm.web.dto.ContactResponse;
+import com.tenantly.crm.web.dto.CursorPage;
 import com.tenantly.crm.web.error.ResourceNotFoundException;
 import java.time.Instant;
 import java.util.List;
@@ -67,19 +68,11 @@ public class ContactService {
 
     @PreAuthorize("isAuthenticated()")
     @Transactional(readOnly = true)
-    public List<ContactResponse> list(UUID accountId, String filterField, String filterValue, String sortField,
-        Sort.Direction direction) {
-        UUID tenantId = TenantContext.requireTenantId();
-        if (customFieldQuery.requested(filterField, filterValue, sortField)) {
-            return customFieldQuery.search(CustomFieldObjectType.CONTACT, Contact.class,
-                    filterField, filterValue, sortField, direction).stream()
-                .filter(contact -> accountId == null || accountId.equals(contact.getAccountId()))
-                .map(ContactResponse::from).toList();
-        }
-        List<Contact> contacts = accountId != null
-            ? contactRepository.findAllByTenantIdAndAccountIdOrderByCreatedAtDescIdDesc(tenantId, accountId)
-            : contactRepository.findAllByTenantIdOrderByCreatedAtDescIdDesc(tenantId);
-        return contacts.stream().map(ContactResponse::from).toList();
+    public CursorPage<ContactResponse> list(UUID accountId, String filterField, String filterValue, String sortField,
+        Sort.Direction direction, String cursor, int pageSize) {
+        CursorPage<Contact> page = customFieldQuery.page(CustomFieldObjectType.CONTACT, Contact.class,
+            accountId, null, filterField, filterValue, sortField, direction, cursor, pageSize);
+        return new CursorPage<>(page.items().stream().map(ContactResponse::from).toList(), page.nextCursor());
     }
 
     @PreAuthorize("isAuthenticated()")

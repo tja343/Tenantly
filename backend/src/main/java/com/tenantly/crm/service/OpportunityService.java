@@ -12,6 +12,7 @@ import com.tenantly.crm.security.SecurityUtils;
 import com.tenantly.crm.tenancy.TenantContext;
 import com.tenantly.crm.web.dto.OpportunityRequest;
 import com.tenantly.crm.web.dto.OpportunityResponse;
+import com.tenantly.crm.web.dto.CursorPage;
 import com.tenantly.crm.web.error.ResourceNotFoundException;
 import java.time.Instant;
 import java.util.List;
@@ -73,28 +74,11 @@ public class OpportunityService {
 
     @PreAuthorize("isAuthenticated()")
     @Transactional(readOnly = true)
-    public List<OpportunityResponse> list(OpportunityStage stage, UUID accountId, String filterField, String filterValue,
-        String sortField, Sort.Direction direction) {
-        UUID tenantId = TenantContext.requireTenantId();
-        if (customFieldQuery.requested(filterField, filterValue, sortField)) {
-            return customFieldQuery.search(CustomFieldObjectType.OPPORTUNITY, Opportunity.class,
-                    filterField, filterValue, sortField, direction).stream()
-                .filter(item -> stage == null || stage == item.getStage())
-                .filter(item -> accountId == null || accountId.equals(item.getAccountId()))
-                .map(OpportunityResponse::from).toList();
-        }
-        List<Opportunity> items;
-        if (stage != null && accountId != null) {
-            items = opportunityRepository.findAllByTenantIdAndStageAndAccountIdOrderByCreatedAtDescIdDesc(
-                tenantId, stage, accountId);
-        } else if (stage != null) {
-            items = opportunityRepository.findAllByTenantIdAndStageOrderByCreatedAtDescIdDesc(tenantId, stage);
-        } else if (accountId != null) {
-            items = opportunityRepository.findAllByTenantIdAndAccountIdOrderByCreatedAtDescIdDesc(tenantId, accountId);
-        } else {
-            items = opportunityRepository.findAllByTenantIdOrderByCreatedAtDescIdDesc(tenantId);
-        }
-        return items.stream().map(OpportunityResponse::from).toList();
+    public CursorPage<OpportunityResponse> list(OpportunityStage stage, UUID accountId, String filterField,
+        String filterValue, String sortField, Sort.Direction direction, String cursor, int pageSize) {
+        CursorPage<Opportunity> page = customFieldQuery.page(CustomFieldObjectType.OPPORTUNITY, Opportunity.class,
+            accountId, stage == null ? null : stage.name(), filterField, filterValue, sortField, direction, cursor, pageSize);
+        return new CursorPage<>(page.items().stream().map(OpportunityResponse::from).toList(), page.nextCursor());
     }
 
     @PreAuthorize("isAuthenticated()")

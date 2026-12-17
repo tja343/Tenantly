@@ -20,6 +20,7 @@ import com.tenantly.crm.web.dto.ConvertLeadRequest;
 import com.tenantly.crm.web.dto.ConvertLeadResponse;
 import com.tenantly.crm.web.dto.LeadRequest;
 import com.tenantly.crm.web.dto.LeadResponse;
+import com.tenantly.crm.web.dto.CursorPage;
 import com.tenantly.crm.web.dto.OpportunityResponse;
 import com.tenantly.crm.web.error.ConflictException;
 import com.tenantly.crm.web.error.ResourceNotFoundException;
@@ -85,19 +86,11 @@ public class LeadService {
 
     @PreAuthorize("isAuthenticated()")
     @Transactional(readOnly = true)
-    public List<LeadResponse> list(LeadStatus status, String filterField, String filterValue, String sortField,
-        Sort.Direction direction) {
-        UUID tenantId = TenantContext.requireTenantId();
-        if (customFieldQuery.requested(filterField, filterValue, sortField)) {
-            return customFieldQuery.search(CustomFieldObjectType.LEAD, Lead.class,
-                    filterField, filterValue, sortField, direction).stream()
-                .filter(lead -> status == null || status == lead.getStatus())
-                .map(LeadResponse::from).toList();
-        }
-        List<Lead> leads = status != null
-            ? leadRepository.findAllByTenantIdAndStatusOrderByCreatedAtDescIdDesc(tenantId, status)
-            : leadRepository.findAllByTenantIdOrderByCreatedAtDescIdDesc(tenantId);
-        return leads.stream().map(LeadResponse::from).toList();
+    public CursorPage<LeadResponse> list(LeadStatus status, String filterField, String filterValue, String sortField,
+        Sort.Direction direction, String cursor, int pageSize) {
+        CursorPage<Lead> page = customFieldQuery.page(CustomFieldObjectType.LEAD, Lead.class,
+            null, status == null ? null : status.name(), filterField, filterValue, sortField, direction, cursor, pageSize);
+        return new CursorPage<>(page.items().stream().map(LeadResponse::from).toList(), page.nextCursor());
     }
 
     @PreAuthorize("isAuthenticated()")

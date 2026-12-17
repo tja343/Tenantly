@@ -3,6 +3,7 @@ package com.tenantly.crm.web.controller;
 import com.tenantly.crm.service.ContactService;
 import com.tenantly.crm.web.dto.ContactRequest;
 import com.tenantly.crm.web.dto.ContactResponse;
+import com.tenantly.crm.web.dto.CursorPage;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -21,10 +22,11 @@ public class ContactController {
     @PostMapping public ResponseEntity<ContactResponse> create(@Valid @RequestBody ContactRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.create(request));
     }
-    @GetMapping public List<ContactResponse> list(@RequestParam(required = false) UUID accountId,
+    @GetMapping public CursorPage<ContactResponse> list(@RequestParam(required = false) UUID accountId,
         @RequestParam(required = false) String filterField, @RequestParam(required = false) String filterValue,
-        @RequestParam(required = false) String sortField, @RequestParam(defaultValue = "ASC") Sort.Direction direction) {
-        return service.list(accountId, filterField, filterValue, sortField, direction);
+        @RequestParam(required = false) String sortField, @RequestParam(defaultValue = "ASC") Sort.Direction direction,
+        @RequestParam(required = false) String cursor, @RequestParam(defaultValue = "50") int pageSize) {
+        return service.list(accountId, filterField, filterValue, sortField, direction, cursor, pageSize);
     }
     @GetMapping("/{id}") public ContactResponse get(@PathVariable UUID id) { return service.get(id); }
     @PutMapping("/{id}") public ContactResponse update(@PathVariable UUID id, @Valid @RequestBody ContactRequest request) {
