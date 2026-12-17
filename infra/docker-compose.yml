@@ -56,6 +56,64 @@ services:
       timeout: 5s
       retries: 10
 
+  api:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: tenantly-api
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-tenantly}
+      DB_APP_USER: ${DB_APP_USER:-tenantly_app}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:-tenantly_app_dev}
+      DB_MIGRATION_USER: ${DB_MIGRATION_USER:-tenantly_owner}
+      DB_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD:-tenantly_owner_dev}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      JWT_SECRET: ${JWT_SECRET:-dGhpcy1pcy1hLXZlcnktc2VjdXJlLWRldi1vbmx5LWp3dC1zZWNyZXQta2V5LTI1Ng==}
+      APP_ENV: ${APP_ENV:-local}
+    ports:
+      - "${SERVER_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: tenantly-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-lifecycle
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - tenantly_prometheusdata:/prometheus
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: tenantly-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-tenantly_dev}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - tenantly_grafanadata:/var/lib/grafana
+    depends_on:
+      - prometheus
+
 volumes:
   tenantly_pgdata:
   tenantly_redisdata:
+  tenantly_prometheusdata:
+  tenantly_grafanadata:

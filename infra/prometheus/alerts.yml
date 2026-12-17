@@ -1,0 +1,40 @@
+groups:
+  - name: tenantly-api
+    rules:
+      - alert: TenantlyHighServerErrorRate
+        expr: |
+          sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+            / clamp_min(sum(rate(http_server_requests_seconds_count[5m])), 0.001) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Tenantly API 5xx rate is above 5%
+          description: More than 5% of API requests returned 5xx responses for five minutes.
+
+      - alert: TenantlyHighP95Latency
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket[5m]))) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Tenantly API p95 latency exceeds one second
+          description: The API p95 request latency exceeded one second for ten minutes.
+
+      - alert: TenantlyOutboxBacklog
+        expr: sum(tenantly_outbox_pending) > 100
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Tenantly has a growing unpublished event backlog
+          description: More than 100 transactional outbox events are waiting to publish.
+
+      - alert: TenantlyRateLimitSpike
+        expr: sum(rate(tenantly_rate_limit_rejections_total[5m])) > 1
+        for: 5m
+        labels:
+          severity: info
+        annotations:
+          summary: Tenantly rate-limit rejections are elevated
+          description: Tenant rate-limit rejections exceed one per second for five minutes.
