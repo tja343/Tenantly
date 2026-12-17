@@ -1,6 +1,6 @@
 # Tenantly
 
-Multi-tenant mini-CRM platform (Accounts, Contacts, Leads, Opportunities) built with Spring Boot, PostgreSQL (RLS + Hibernate filters), Redis, RabbitMQ, React, Prometheus/Grafana, and a Salesforce Developer Edition integration.
+Multi-tenant mini-CRM platform (Accounts, Contacts, Leads, Opportunities) built with Spring Boot, PostgreSQL (RLS + Hibernate filters), Redis, Kafka, React, Prometheus/Grafana, and a Salesforce Developer Edition integration.
 
 ## Repository Layout
 
