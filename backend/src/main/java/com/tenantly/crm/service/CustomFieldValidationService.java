@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class CustomFieldValidationService {
@@ -23,8 +22,9 @@ public class CustomFieldValidationService {
         this.definitions = definitions;
     }
 
-    @Transactional(readOnly = true)
     public Map<String, Object> validate(UUID tenantId, CustomFieldObjectType objectType, Map<String, Object> values) {
+        // The repository read is transactional on its own. Keeping validation outside a transaction
+        // lets bulk import record one invalid row without marking the whole import transaction rollback-only.
         Map<String, Object> submitted = values == null ? Map.of() : values;
         List<CustomFieldDefinition> fields = definitions.findAllByTenantIdAndObjectTypeOrderByCreatedAtAscIdAsc(
             tenantId, objectType);

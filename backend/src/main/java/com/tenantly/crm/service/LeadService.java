@@ -195,6 +195,10 @@ public class LeadService {
             "contactId", contact.getId().toString(),
             "opportunityId", opportunity != null ? opportunity.getId().toString() : "none"
         ));
+        if (lead.getEmail() != null && !lead.getEmail().isBlank()) {
+            auditLogService.enqueueEmailNotification(lead.getEmail(), "Your conversation has been connected",
+                "The sales team has recorded your conversion and will follow up.");
+        }
 
         return new ConvertLeadResponse(
             lead.getId(),
